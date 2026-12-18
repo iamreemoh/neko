@@ -1,0 +1,44 @@
+{
+    "version": 1.0,
+    "case":
+    {
+        "mesh_file": "dfysem.nmsh",
+        "output_boundary": true,
+        "time": {
+            "end_time": 3.0,
+            "timestep": 1e-2
+        },
+        "numerics": {
+            "time_order": 3,
+            "polynomial_order": 3,
+            "dealias": true
+        },
+        "fluid": {
+            "scheme": "pnpn",
+            "Re": 100.0,
+            "initial_condition": {
+                "type": "uniform",
+                "value": [1.0, 0.0, 0.0]
+            },
+            "velocity_solver": {
+                "type": "cg",
+                "preconditioner": { "type": "jacobi" },
+                "absolute_tolerance": 1e-5,
+                "max_iterations": 80
+            },
+            "pressure_solver": {
+                "type": "gmres",
+                "preconditioner": { "type": "hsmg" },
+                "absolute_tolerance": 1e-3,
+                "max_iterations": 80
+            },
+            "boundary_conditions": [
+                { "type": "velocity_value", "value": [1.0, 0.0, 0.0], "zone_indices": [ 1 ] },
+                { "type": "outflow", "zone_indices": [ 2 ] },
+                { "type": "no_slip", "zone_indices": [ 3, 4 ] }
+            ],
+            "output_control": "simulationtime",
+            "output_value": 1.0
+        }
+    }
+}
