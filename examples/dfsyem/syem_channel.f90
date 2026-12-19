@@ -12,6 +12,8 @@ contains
     user%initial_conditions => initial_conditions
     user%mesh_setup => user_mesh_scale
     user%dirichlet_conditions => dirichlet_conditions
+    user%preprocess => my_preprocess
+    user%compute => my_compute
   end subroutine user_setup
 
   ! Rescale mesh, we create a mesh with some refinement close to the wall.
@@ -86,43 +88,28 @@ contains
     end if
   end subroutine initial_conditions
 
-  !for every "user_velocity" boundary
+  subroutine my_preprocess(time)
+    type(time_state_t), intent(in) :: time
+    if (pe_rank .eq. 0) print '(A,I0,A,ES12.5)', &
+         'PRE   step ', time%tstep, '  t=', time%t
+  end subroutine my_preprocess
+
   subroutine dirichlet_conditions(fields, bc, time)
-   type(field_list_t), intent(inout) :: fields
-   type(field_dirichlet_t), intent(in) :: bc
-   type(time_state_t), intent(in) :: time
-   type(field_t), pointer :: u, v, w
-   integer :: n, zone
-   real(kind=rp), parameter :: tol = 1e-8_rp
-
-   n = bc%msk(0)
-   if (n .eq. 0) return          ! this rank owns no faces of this boundary
-
-   u => fields%get("u")
-   v => fields%get("v")
-   w => fields%get("w")
-
-   associate (xb => u%dof%x%x, yb => u%dof%y%x, m => bc%msk(1:n))
-      if (all(abs(xb(m,1,1,1)) .lt. tol)) then
-         zone = 1                                   ! inlet, x = 0
-      else if (all(abs(abs(yb(m,1,1,1)) - 1.0_rp) .lt. tol)) then
-         zone = 34                                  ! a wall, y = +-1
-      else
-         zone = -1
-      end if
-   end associate
-
-   if (time%tstep .le. 2) print '(A,I0,A,I0,A,I0)', &
-         'rank ', pe_rank, ' zone ', zone, '  points ', n
-
-   v%x = 0.0_rp
-   w%x = 0.0_rp
-   if (zone .eq. 1) then
-      u%x = 1.0_rp
-   else
-      u%x = 0.0_rp
-   end if
+    type(field_list_t), intent(inout) :: fields
+    type(field_dirichlet_t), intent(in) :: bc
+    type(time_state_t), intent(in) :: time
+    type(field_t), pointer :: u, v, w
+    if (pe_rank .eq. 0) print '(A,I0,A,ES12.5)', &
+         'HOOK  step ', time%tstep, '  t=', time%t
+    u => fields%get("u"); v => fields%get("v"); w => fields%get("w")
+    u%x = 1.0_rp; v%x = 0.0_rp; w%x = 0.0_rp      ! same inflow as before
   end subroutine dirichlet_conditions
+
+  subroutine my_compute(time)
+    type(time_state_t), intent(in) :: time
+    if (pe_rank .eq. 0) print '(A,I0,A,ES12.5)', &
+         'COMP  step ', time%tstep, '  t=', time%t
+  end subroutine my_compute
 
   ! Kind of brute force with rather large initial disturbances
   function channel_ic(x, y, z) result(uvw)

@@ -6,8 +6,8 @@
         "output_boundary": true,
         "output_checkpoints": false,
         "time": {
-            "end_time": 1.0,
-            "timestep": 1e-1
+            "end_time": 0.03,
+            "timestep": 1e-2
         },
         "numerics": {
             "time_order": 3,
@@ -25,19 +25,18 @@
                 "type": "cg",
                 "preconditioner": { "type": "jacobi" },
                 "absolute_tolerance": 1e-5,
-                "max_iterations": 5
+                "max_iterations": 80
             },
             "pressure_solver": {
                 "type": "gmres",
                 "preconditioner": { "type": "hsmg" },
                 "absolute_tolerance": 1e-3,
-                "max_iterations": 5
+                "max_iterations": 80
             },
             "boundary_conditions": [
                 { "type": "user_velocity", "zone_indices": [ 1 ] },
-                { "type": "outflow",       "zone_indices": [ 2 ] },
-                { "type": "user_velocity", "zone_indices": [ 3 ] },
-                { "type": "user_velocity", "zone_indices": [ 4 ] }
+                { "type": "outflow", "zone_indices": [ 2 ] },
+                { "type": "no_slip", "zone_indices": [ 3, 4 ] }
             ],
             "output_control": "simulationtime",
             "output_value": 1.0
