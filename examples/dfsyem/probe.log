@@ -1,0 +1,415 @@
+
+    _  __  ____  __ __  ____  
+   / |/ / / __/ / //_/ / __ \ 
+  /    / / _/  / ,<   / /_/ / 
+ /_/|_/ /___/ /_/|_|  \____/  
+
+ (version: 1.99.12)
+ (build: 2026-12-07 on x86_64-unknown-linux-gnu using gnu)
+
+
+ -------Job Information--------
+ Start time: 00:39 / 2026-12-19
+ Running on: 4 MPI ranks
+ CPU type  : Intel(R) Core(TM) Ultra 7 265
+ Bcknd type: CPU
+ Real type : double precision
+
+ -------------Case-------------
+ Reading case file syem_channel.case
+
+  ---User defined extensions----
+  - Initial condition
+  - Dirichlet boundary condition
+  - Mesh setup
+
+  -------------Mesh-------------
+  Reading a binary Neko file dfsem.nmsh
+  gdim = 3, nelements =      2304
+  Reading elements
+  Reading BC/zone data
+  Reading deformation data
+  Mesh read, setting up connectivity
+  Done setting up mesh and connectivity
+  Mesh and connectivity setup (excluding read) time (s):  0.007140
+
+  --------Gather-Scatter--------
+  Comm         :         auto
+  Avg. internal:        22496
+  Avg. external:         9216
+  Backend      :          std
+  MPI          :  4.121E-05 s
+  MPI neigh.   :  4.126E-05 s
+  MPI RMA      :  4.133E-05 s
+  Crystal      :  4.919E-05 s
+  Tuned comm   :          MPI
+
+  ---------Coefficients---------
+  Metric condition :  3.12280E+02
+  Metric skew cond :  1.00000E+00
+  Metric perturb   :  1.19209E-07
+  Metric fp32 safe : T
+
+  ------------Fluid-------------
+  Type       : Modular (Pn/Pn)
+  Name       : fluid
+  Read non-dimensional material properties
+  Re         : 1.000000E+02
+  rho        : 1.000000E+00
+  mu         : 1.000000E-02
+  Poly order : 3
+  GLL points : 147456
+  Unique pts.: 64680
+  Dealias    : T
+  Save bdry  : T
+  Full stress: F
+  Compress G : F
+
+   -------Velocity solver--------
+   Type       : (cg, jacobi)
+   Abs tol    : 1.000000E-05
+
+   --Fluid boundary conditions---
+   BC assigned name :   velocity_bc_1
+   BC assigned name :   pressure_bc_2
+   BC assigned name :   velocity_bc_3
+   BC assigned name :   velocity_bc_4
+   Marking using integer keys in bdry0.f00000
+   Condition-value pairs:
+     no_slip (stationary wall)       = 1
+     velocity_value                  = 2
+     outflow, normal_outflow (+dong) = 3
+     symmetry                        = 4
+     periodic                        = 6
+     user_velocity                   = 7
+     user_pressure                   = 8
+     shear_stress                    = 9
+     wall_modelling                  = 10
+     blasius_profile                 = 11
+     no_slip (moving wall)           = 12
+
+   -------Pressure solver--------
+   Type       : (gmres, hsmg)
+   Abs tol    : 1.000000E-03
+   GMRES space: 30
+
+    -------------HSMG-------------
+    HSMG hierarchy      : 3 levels
+    Coarse grid solver  : (cg, jacobi)
+    Coarse grid iters.  : 10
+
+     --------Gather-Scatter--------
+     Comm         :         auto
+     Avg. internal:         2304
+     Avg. external:         2304
+     Backend      :          std
+     MPI          :  7.804E-06 s
+     MPI neigh.   :  7.983E-06 s
+     MPI RMA      :  5.780E-06 s
+     Crystal      :  7.626E-06 s
+     Tuned comm   :      MPI RMA
+
+     --------Gather-Scatter--------
+     Comm         :         auto
+     Avg. internal:         9656
+     Avg. external:         5184
+     Backend      :          std
+     MPI          :  1.943E-05 s
+     MPI neigh.   :  1.940E-05 s
+     MPI RMA      :  1.830E-05 s
+     Crystal      :  2.189E-05 s
+     Tuned comm   :      MPI RMA
+
+     --------Gather-Scatter--------
+     Comm         :         auto
+     Avg. internal:        64640
+     Avg. external:        20736
+     Backend      :          std
+     MPI          :  1.011E-04 s
+     MPI neigh.   :  1.007E-04 s
+     MPI RMA      :  9.675E-05 s
+     Crystal      :  1.127E-04 s
+     Tuned comm   :      MPI RMA
+
+     --------Gather-Scatter--------
+     Comm         :         auto
+     Avg. internal:        40824
+     Avg. external:        14400
+     Backend      :          std
+     MPI          :  6.401E-05 s
+     MPI neigh.   :  6.429E-05 s
+     MPI RMA      :  6.603E-05 s
+     Crystal      :  7.591E-05 s
+     Tuned comm   :          MPI
+
+  ---Fluid initial condition----
+  Type : uniform
+  Value: [1.000000E+00, 0.000000E+00, 0.000000E+00]
+
+  -----Adding write output------
+  File name        : field.fld
+  Write control    : simulationtime
+  First write at   :  0.000000E+00
+  Output precision : single
+  Writes per time unit (Freq.):  1.000000E+00
+  Time between writes:  1.000000E+00
+
+ -----Starting simulation------
+ T  : [  0.0000000E+00,   0.1000000E+01]
+ dt :    0.1000000E+00
+
+  --------Preprocessing---------
+
+   --------Writer output---------
+   File name     : ./field0.f00000
+   Output number :     0
+   Writing at time:     0.000000 Output time (s):  0.006640
+
+ ------------------------------------------------------------------------------
+ Step =           1 t =   1.000000000000000E-01                     [  10.00% ]
+ ------------------------------------------------------------------------------
+
+   --------Preprocessing---------
+   CFL:  0.4607  dt: 1.0000000E-01
+rank 0 zone 1  points 576
+rank 0 zone 34  points 512
+rank 0 zone 34  points 512
+rank 3 zone 1  points 576
+rank 3 zone 34  points 512
+rank 3 zone 34  points 512
+rank 1 zone 1  points 576
+rank 1 zone 34  points 512
+rank 1 zone 34  points 512
+rank 2 zone 1  points 576
+rank 2 zone 34  points 512
+rank 2 zone 34  points 512
+
+   ------------Fluid-------------
+   KSP solver   | Field              Iters:   Start residual:   Final residual:
+   1            | Pressure                5   0.462963027E-02   0.147802847E-02
+   1            | X-Velocity              6   0.266479853E+00   0.125383932E-01
+   1            | Y-Velocity              6   0.261698464E-03   0.230320887E-04
+   1            | Z-Velocity              1   0.230604597E-05   0.899407603E-06
+   Fluid solver did not converge for Pressure
+   Fluid solver did not converge for X-Velocity
+   Fluid solver did not converge for Y-Velocity
+   Fluid step time (s):     0.3460107E-01
+
+   ---------Step summary---------
+   Total time for step        1 (s):   0.3489601E-01
+   Total elapsed time (s):             0.3489830E-01
+ ------------------------------------------------------------------------------
+ Step =           2 t =   2.000000000000000E-01                     [  20.00% ]
+ ------------------------------------------------------------------------------
+
+   --------Preprocessing---------
+   CFL:  0.4756  dt: 1.0000000E-01
+rank 0 zone 1  points 576
+rank 0 zone 34  points 512
+rank 0 zone 34  points 512
+rank 3 zone 1  points 576
+rank 3 zone 34  points 512
+rank 3 zone 34  points 512
+rank 1 zone 1  points 576
+rank 1 zone 34  points 512
+rank 1 zone 34  points 512
+rank 2 zone 1  points 576
+rank 2 zone 34  points 512
+rank 2 zone 34  points 512
+
+   ------------Fluid-------------
+   KSP solver   | Field              Iters:   Start residual:   Final residual:
+   2            | Pressure                5   0.336072879E+00   0.643683876E-01
+   2            | X-Velocity              6   0.541831087E-01   0.501358556E-02
+   2            | Y-Velocity              6   0.898802309E-02   0.359362888E-03
+   2            | Z-Velocity              5   0.949421043E-04   0.405549118E-05
+   Fluid solver did not converge for Pressure
+   Fluid solver did not converge for X-Velocity
+   Fluid solver did not converge for Y-Velocity
+   Fluid solver did not converge for Z-Velocity
+   Fluid step time (s):     0.3197362E-01
+
+   ---------Step summary---------
+   Total time for step        2 (s):   0.3231398E-01
+   Total elapsed time (s):             0.6721927E-01
+ ------------------------------------------------------------------------------
+ Step =           3 t =   3.000000000000000E-01                     [  30.00% ]
+ ------------------------------------------------------------------------------
+
+   --------Preprocessing---------
+   CFL:  0.7306  dt: 1.0000000E-01
+
+   ------------Fluid-------------
+   KSP solver   | Field              Iters:   Start residual:   Final residual:
+   3            | Pressure                5   0.373235678E+00   0.468657363E-01
+   3            | X-Velocity              6   0.293023937E-01   0.123656112E-02
+   3            | Y-Velocity              6   0.700994663E-02   0.266256495E-03
+   3            | Z-Velocity              5   0.147329709E-03   0.518477583E-05
+   Fluid solver did not converge for Pressure
+   Fluid solver did not converge for X-Velocity
+   Fluid solver did not converge for Y-Velocity
+   Fluid solver did not converge for Z-Velocity
+   Fluid step time (s):     0.3173734E-01
+
+   ---------Step summary---------
+   Total time for step        3 (s):   0.3208143E-01
+   Total elapsed time (s):             0.9930817E-01
+ ------------------------------------------------------------------------------
+ Step =           4 t =   4.000000000000000E-01                     [  40.00% ]
+ ------------------------------------------------------------------------------
+
+   --------Preprocessing---------
+   CFL:  0.6729  dt: 1.0000000E-01
+
+   ------------Fluid-------------
+   KSP solver   | Field              Iters:   Start residual:   Final residual:
+   4            | Pressure                5   0.287012559E+00   0.405811308E-01
+   4            | X-Velocity              6   0.213645507E-01   0.163519166E-02
+   4            | Y-Velocity              6   0.429574965E-02   0.140348698E-03
+   4            | Z-Velocity              5   0.152228318E-03   0.551711831E-05
+   Fluid solver did not converge for Pressure
+   Fluid solver did not converge for X-Velocity
+   Fluid solver did not converge for Y-Velocity
+   Fluid solver did not converge for Z-Velocity
+   Fluid step time (s):     0.3148008E-01
+
+   ---------Step summary---------
+   Total time for step        4 (s):   0.3181696E-01
+   Total elapsed time (s):             0.1311314E+00
+ ------------------------------------------------------------------------------
+ Step =           5 t =   5.000000000000000E-01                     [  50.00% ]
+ ------------------------------------------------------------------------------
+
+   --------Preprocessing---------
+   CFL:  0.5950  dt: 1.0000000E-01
+
+   ------------Fluid-------------
+   KSP solver   | Field              Iters:   Start residual:   Final residual:
+   5            | Pressure                5   0.141321549E+00   0.283417576E-01
+   5            | X-Velocity              6   0.198435655E-01   0.137770125E-02
+   5            | Y-Velocity              6   0.361548245E-02   0.161648234E-03
+   5            | Z-Velocity              5   0.120922121E-03   0.464625312E-05
+   Fluid solver did not converge for Pressure
+   Fluid solver did not converge for X-Velocity
+   Fluid solver did not converge for Y-Velocity
+   Fluid solver did not converge for Z-Velocity
+   Fluid step time (s):     0.3151163E-01
+
+   ---------Step summary---------
+   Total time for step        5 (s):   0.3183960E-01
+   Total elapsed time (s):             0.1629772E+00
+ ------------------------------------------------------------------------------
+ Step =           6 t =   6.000000000000000E-01                     [  60.00% ]
+ ------------------------------------------------------------------------------
+
+   --------Preprocessing---------
+   CFL:  0.8451  dt: 1.0000000E-01
+
+   ------------Fluid-------------
+   KSP solver   | Field              Iters:   Start residual:   Final residual:
+   6            | Pressure                5   0.792257953E-01   0.227783821E-01
+   6            | X-Velocity              6   0.182384153E-01   0.105442964E-02
+   6            | Y-Velocity              6   0.298246127E-02   0.100849173E-03
+   6            | Z-Velocity              5   0.117772187E-03   0.441840446E-05
+   Fluid solver did not converge for Pressure
+   Fluid solver did not converge for X-Velocity
+   Fluid solver did not converge for Y-Velocity
+   Fluid solver did not converge for Z-Velocity
+   Fluid step time (s):     0.3127886E-01
+
+   ---------Step summary---------
+   Total time for step        6 (s):   0.3161130E-01
+   Total elapsed time (s):             0.1945947E+00
+ ------------------------------------------------------------------------------
+ Step =           7 t =   7.000000000000000E-01                     [  70.00% ]
+ ------------------------------------------------------------------------------
+
+   --------Preprocessing---------
+   CFL:  0.8363  dt: 1.0000000E-01
+
+   ------------Fluid-------------
+   KSP solver   | Field              Iters:   Start residual:   Final residual:
+   7            | Pressure                5   0.538851085E-01   0.153712833E-01
+   7            | X-Velocity              6   0.172242882E-01   0.833491988E-03
+   7            | Y-Velocity              6   0.343045944E-02   0.121022570E-03
+   7            | Z-Velocity              5   0.101998192E-03   0.362347148E-05
+   Fluid solver did not converge for Pressure
+   Fluid solver did not converge for X-Velocity
+   Fluid solver did not converge for Y-Velocity
+   Fluid solver did not converge for Z-Velocity
+   Fluid step time (s):     0.3136850E-01
+
+   ---------Step summary---------
+   Total time for step        7 (s):   0.3170393E-01
+   Total elapsed time (s):             0.2263046E+00
+ ------------------------------------------------------------------------------
+ Step =           8 t =   7.999999999999999E-01                     [  80.00% ]
+ ------------------------------------------------------------------------------
+
+   --------Preprocessing---------
+   CFL:  0.8018  dt: 1.0000000E-01
+
+   ------------Fluid-------------
+   KSP solver   | Field              Iters:   Start residual:   Final residual:
+   8            | Pressure                5   0.510091120E-01   0.118820593E-01
+   8            | X-Velocity              6   0.169982418E-01   0.675915660E-03
+   8            | Y-Velocity              6   0.232891198E-02   0.816977600E-04
+   8            | Z-Velocity              4   0.770574778E-04   0.803050649E-05
+   Fluid solver did not converge for Pressure
+   Fluid solver did not converge for X-Velocity
+   Fluid solver did not converge for Y-Velocity
+   Fluid step time (s):     0.3115953E-01
+
+   ---------Step summary---------
+   Total time for step        8 (s):   0.3148405E-01
+   Total elapsed time (s):             0.2577951E+00
+ ------------------------------------------------------------------------------
+ Step =           9 t =   8.999999999999999E-01                     [  90.00% ]
+ ------------------------------------------------------------------------------
+
+   --------Preprocessing---------
+   CFL:  0.7584  dt: 1.0000000E-01
+
+   ------------Fluid-------------
+   KSP solver   | Field              Iters:   Start residual:   Final residual:
+   9            | Pressure                5   0.300615228E-01   0.967170938E-02
+   9            | X-Velocity              6   0.162238544E-01   0.582520828E-03
+   9            | Y-Velocity              6   0.191242644E-02   0.672174784E-04
+   9            | Z-Velocity              4   0.720481033E-04   0.768028796E-05
+   Fluid solver did not converge for Pressure
+   Fluid solver did not converge for X-Velocity
+   Fluid solver did not converge for Y-Velocity
+   Fluid step time (s):     0.3117604E-01
+
+   ---------Step summary---------
+   Total time for step        9 (s):   0.3150819E-01
+   Total elapsed time (s):             0.2893098E+00
+ ------------------------------------------------------------------------------
+ Step =          10 t =   9.999999999999999E-01                     [ 100.00% ]
+ ------------------------------------------------------------------------------
+
+   --------Preprocessing---------
+   CFL:  0.7398  dt: 1.0000000E-01
+
+   ------------Fluid-------------
+   KSP solver   | Field              Iters:   Start residual:   Final residual:
+   10           | Pressure                5   0.258276217E-01   0.123755727E-01
+   10           | X-Velocity              6   0.149171907E-01   0.538758669E-03
+   10           | Y-Velocity              6   0.201215257E-02   0.720598663E-04
+   10           | Z-Velocity              4   0.667650573E-04   0.639817778E-05
+   Fluid solver did not converge for Pressure
+   Fluid solver did not converge for X-Velocity
+   Fluid solver did not converge for Y-Velocity
+   Fluid step time (s):     0.3127898E-01
+
+   --------Postprocessing--------
+
+    --------Writer output---------
+    File name     : ./field0.f00001
+    Output number :     1
+    Writing at time:     1.000000 Output time (s):  0.005857
+
+   ---------Step summary---------
+   Total time for step       10 (s):   0.3747474E-01
+   Total elapsed time (s):             0.3267909E+00
+ Normal end.

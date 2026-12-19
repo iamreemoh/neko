@@ -2,11 +2,12 @@
     "version": 1.0,
     "case":
     {
-        "mesh_file": "dfysem.nmsh",
+        "mesh_file": "dfsem.nmsh",
         "output_boundary": true,
+        "output_checkpoints": false,
         "time": {
-            "end_time": 3.0,
-            "timestep": 1e-2
+            "end_time": 1.0,
+            "timestep": 1e-1
         },
         "numerics": {
             "time_order": 3,
@@ -24,18 +25,19 @@
                 "type": "cg",
                 "preconditioner": { "type": "jacobi" },
                 "absolute_tolerance": 1e-5,
-                "max_iterations": 80
+                "max_iterations": 5
             },
             "pressure_solver": {
                 "type": "gmres",
                 "preconditioner": { "type": "hsmg" },
                 "absolute_tolerance": 1e-3,
-                "max_iterations": 80
+                "max_iterations": 5
             },
             "boundary_conditions": [
-                { "type": "velocity_value", "value": [1.0, 0.0, 0.0], "zone_indices": [ 1 ] },
-                { "type": "outflow", "zone_indices": [ 2 ] },
-                { "type": "no_slip", "zone_indices": [ 3, 4 ] }
+                { "type": "user_velocity", "zone_indices": [ 1 ] },
+                { "type": "outflow",       "zone_indices": [ 2 ] },
+                { "type": "user_velocity", "zone_indices": [ 3 ] },
+                { "type": "user_velocity", "zone_indices": [ 4 ] }
             ],
             "output_control": "simulationtime",
             "output_value": 1.0
