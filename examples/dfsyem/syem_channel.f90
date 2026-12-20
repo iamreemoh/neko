@@ -33,8 +33,8 @@ contains
     real(kind=rp) :: llx, llz
 
     ! target mesh size
-    llx = 4.*pi
-    llz = 4./3.*pi
+    llx = 20.*pi
+    llz = pi
 
     ! rescale mesh
     el_in_y = 18
@@ -107,8 +107,19 @@ contains
 
   subroutine my_compute(time)
     type(time_state_t), intent(in) :: time
-    if (pe_rank .eq. 0) print '(A,I0,A,ES12.5)', &
-         'COMP  step ', time%tstep, '  t=', time%t
+    type(field_t), pointer :: u
+    real(kind=rp) :: err, err_glb
+    integer :: i, ierr
+    u => neko_registry%get_field("u")
+    err = 0.0_rp
+    do i = 1, u%size()
+        if (abs(u%dof%x%x(i,1,1,1)) .lt. 1e-8_rp .and. &
+           abs(abs(u%dof%y%x(i,1,1,1)) - 1.0_rp) .gt. 1e-8_rp) &
+            err = max(err, abs(u%x(i,1,1,1) - 1.0_rp))
+    end do
+    call MPI_Allreduce(err, err_glb, 1, MPI_REAL_PRECISION, MPI_MAX, NEKO_COMM, ierr)
+    if (pe_rank .eq. 0 .and. mod(time%tstep, 50) .eq. 0) &
+         print '(A,I0,A,ES10.3)', 'INLET step ', time%tstep, '  max|u-1| = ', err_glb
   end subroutine my_compute
 
   ! Kind of brute force with rather large initial disturbances
