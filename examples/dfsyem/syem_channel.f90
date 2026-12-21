@@ -2,6 +2,7 @@
 module user
   use neko
   use dfsem
+  use inflow_profile
   implicit none
 
 contains
@@ -14,6 +15,7 @@ contains
     user%dirichlet_conditions => dirichlet_conditions
     user%preprocess => my_preprocess
     user%compute => my_compute
+    user%initialize => my_init
   end subroutine user_setup
 
   ! Rescale mesh, we create a mesh with some refinement close to the wall.
@@ -99,10 +101,37 @@ contains
     type(field_dirichlet_t), intent(in) :: bc
     type(time_state_t), intent(in) :: time
     type(field_t), pointer :: u, v, w
-    if (pe_rank .eq. 0) print '(A,I0,A,ES12.5)', &
-         'HOOK  step ', time%tstep, '  t=', time%t
-    u => fields%get("u"); v => fields%get("v"); w => fields%get("w")
-    u%x = 1.0_rp; v%x = 0.0_rp; w%x = 0.0_rp      ! same inflow as before
+    integer :: i, k, n, unit
+    real(kind=rp) :: y, d, prof(7)      ! prof = (U, uu, vv, ww, uv, k, eps)
+    character(len=32) :: fname
+
+    u => fields%get("u")
+    v => fields%get("v")
+    w => fields%get("w")
+
+    n = bc%msk(0)                        ! number of inlet GLL points on this rank
+
+    ! gate dump: at step 1, every rank writes its own inlet points to a file
+    if (time%tstep .eq. 1) then
+       write(fname, '(A,I0,A)') 'inlet_prof_rank', pe_rank, '.dat'
+       open(newunit=unit, file=trim(fname), status='replace')
+       write(unit, '(A)') '# y d U uu vv ww uv k eps'
+    end if
+
+    do i = 1, n
+       k = bc%msk(i)                     ! index of one inlet GLL point
+       y = u%dof%y%x(k,1,1,1)
+       d = wall_distance(y)
+       prof = profile_eval(d)
+
+       u%x(k,1,1,1) = prof(1)            ! mean velocity U(y)
+       v%x(k,1,1,1) = 0.0_rp
+       w%x(k,1,1,1) = 0.0_rp
+
+       if (time%tstep .eq. 1) write(unit, '(9ES24.16)') y, d, prof
+    end do
+
+    if (time%tstep .eq. 1) close(unit)
   end subroutine dirichlet_conditions
 
   subroutine my_compute(time)
@@ -121,6 +150,11 @@ contains
     if (pe_rank .eq. 0 .and. mod(time%tstep, 50) .eq. 0) &
          print '(A,I0,A,ES10.3)', 'INLET step ', time%tstep, '  max|u-1| = ', err_glb
   end subroutine my_compute
+
+  subroutine my_init(time)
+    type(time_state_t), intent(in) :: time
+    call profile_read("inflow_profile.dat")
+  end subroutine my_init
 
   ! Kind of brute force with rather large initial disturbances
   function channel_ic(x, y, z) result(uvw)
