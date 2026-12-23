@@ -106,6 +106,7 @@ module dfsem
      real(kind=rp) :: sigma_min = 0.0_rp !< Lower clip on the length scale
      real(kind=rp) :: sigma_max = 0.0_rp !< Upper clip on the length scale
      real(kind=rp) :: kappa = 0.41_rp !< Von Karman constant, Eq. 14
+     real(kind=rp) :: delta = 1.0_rp !< Channel half height, Eq. 14
      real(kind=rp) :: direction(3) = 0.0_rp !< Prescribed inflow direction
      logical :: use_mesh_normal = .true. !< Take the normal from the mesh
      character(len=:), allocatable :: profile_file !< Profile table path
@@ -128,6 +129,7 @@ module dfsem
      integer :: n_points = 0 !< Boundary points owned by this rank
      real(kind=rp), allocatable :: pt_x(:,:) !< Coordinates, (3, n_points)
      real(kind=rp), allocatable :: pt_dist(:) !< Wall distance per point
+     integer, allocatable :: pt_idx(:) !< Linear GLL index of each point
      real(kind=rp), allocatable :: pt_area(:) !< Quadrature weight per point
      real(kind=rp), allocatable :: pt_umean(:) !< Mean velocity per point
      real(kind=rp), allocatable :: pt_sigma(:,:) !< Length scales, (3, n_points)
@@ -175,6 +177,8 @@ module dfsem
      procedure, pass(this) :: advect => dfsem_advect
      !> Evaluate the inlet velocity. Call from field_dirichlet_update.
      procedure, pass(this) :: apply => dfsem_apply
+     !> Collect the inlet points from the BC mask. Call once, from the hook.
+     procedure, pass(this) :: set_points => dfsem_set_points
 
      procedure, private, pass(this) :: read_profile => dfsem_read_profile
      procedure, private, pass(this) :: setup_geometry => dfsem_setup_geometry
@@ -184,6 +188,7 @@ module dfsem
      procedure, private, pass(this) :: new_eddy => dfsem_new_eddy
      procedure, private, pass(this) :: intensity => dfsem_intensity
      procedure, private, pass(this) :: rescale => dfsem_rescale
+     procedure, private, pass(this) :: interp => dfsem_interp
 
   end type dfsem_t
 
@@ -222,6 +227,7 @@ contains
 
     if (allocated(this%pt_x)) deallocate(this%pt_x)
     if (allocated(this%pt_dist)) deallocate(this%pt_dist)
+    if (allocated(this%pt_idx)) deallocate(this%pt_idx)
     if (allocated(this%pt_area)) deallocate(this%pt_area)
     if (allocated(this%pt_umean)) deallocate(this%pt_umean)
     if (allocated(this%pt_sigma)) deallocate(this%pt_sigma)
@@ -245,15 +251,54 @@ contains
 
   !> Read the inflow profile table.
   !!
-  !! Rank 0 reads the file and broadcasts. Expected columns are
-  !! y, u, k, eps, R11, R22, R33, R12, R13, R23.
+  !! Columns: d U uu vv ww uv k eps (wall distance, mean velocity,
+  !! Reynolds stresses R11 R22 R33 R12, TKE, dissipation). Lines starting
+  !! with '#' are skipped. R13 and R23 are set to zero (plane channel).
   subroutine dfsem_read_profile(this)
     class(dfsem_t), intent(inout) :: this
+    integer :: unit, ios, i, n
+    character(len=512) :: line
+    real(kind=rp) :: row(8)
 
-    ! TODO Rank 0 opens profile_file, reads n_profile, validates it against
-    !      DFSEM_MAX_PROFILE, allocates and fills the prof_ arrays, then
-    !      broadcasts the count and the arrays to every rank.
+    ! NOTE Every rank reads the file for now (257 rows, cheap).
+    ! TODO Rank 0 reads and broadcasts n_profile and the prof_ arrays.
 
+    if (.not. allocated(this%profile_file)) &
+         error stop 'dfsem: profile_file not set'
+
+    ! pass 1: count data rows
+    open(newunit=unit, file=this%profile_file, status='old', action='read')
+    n = 0
+    do
+       read(unit, '(A)', iostat=ios) line
+       if (ios .ne. 0) exit
+       if (len_trim(line) .eq. 0 .or. line(1:1) .eq. '#') cycle
+       n = n + 1
+    end do
+    if (n .lt. 2 .or. n .gt. DFSEM_MAX_PROFILE) then
+       close(unit)
+       error stop 'dfsem: bad number of rows in profile file'
+    end if
+    this%n_profile = n
+    allocate(this%prof_y(n), this%prof_u(n), this%prof_k(n), &
+             this%prof_eps(n), this%prof_rij(6, n))
+
+    ! pass 2: read
+    rewind(unit)
+    i = 0
+    do
+       read(unit, '(A)', iostat=ios) line
+       if (ios .ne. 0) exit
+       if (len_trim(line) .eq. 0 .or. line(1:1) .eq. '#') cycle
+       i = i + 1
+       read(line, *) row
+       this%prof_y(i)   = row(1)
+       this%prof_u(i)   = row(2)
+       this%prof_rij(:, i) = [row(3), row(4), row(5), row(6), 0.0_rp, 0.0_rp]
+       this%prof_k(i)   = row(7)
+       this%prof_eps(i) = row(8)
+    end do
+    close(unit)
   end subroutine dfsem_read_profile
 
   !> Build the inlet geometry.
@@ -273,6 +318,65 @@ contains
 
   end subroutine dfsem_setup_geometry
 
+  !> Linear interpolation of a profile column in wall distance, clamped
+  !! to the first and last table entries.
+  pure function dfsem_interp(this, d, col) result(val)
+    class(dfsem_t), intent(in) :: this
+    real(kind=rp), intent(in) :: d
+    real(kind=rp), intent(in) :: col(:)
+    real(kind=rp) :: val, w
+    integer :: lo, hi, mid
+
+    if (d .le. this%prof_y(1)) then
+       val = col(1)
+       return
+    else if (d .ge. this%prof_y(this%n_profile)) then
+       val = col(this%n_profile)
+       return
+    end if
+
+    ! binary search for prof_y(lo) <= d < prof_y(hi)
+    lo = 1
+    hi = this%n_profile
+    do while (hi - lo .gt. 1)
+       mid = (lo + hi) / 2
+       if (this%prof_y(mid) .le. d) then
+          lo = mid
+       else
+          hi = mid
+       end if
+    end do
+
+    w = (d - this%prof_y(lo)) / (this%prof_y(hi) - this%prof_y(lo))
+    val = (1.0_rp - w) * col(lo) + w * col(hi)
+  end function dfsem_interp
+
+  !> Collect the inlet points from the BC mask, then compute the length
+  !! scales. msk(0) is the point count, msk(1:) the linear GLL indices.
+  subroutine dfsem_set_points(this, msk, coef)
+    class(dfsem_t), intent(inout) :: this
+    integer, intent(in) :: msk(0:)
+    type(coef_t), intent(in) :: coef
+    integer :: i, idx
+
+    if (this%n_profile .eq. 0) call this%read_profile()
+
+    this%n_points = msk(0)
+    allocate(this%pt_idx(this%n_points), this%pt_x(3, this%n_points), &
+             this%pt_dist(this%n_points))
+
+    do i = 1, this%n_points
+       idx = msk(i)
+       this%pt_idx(i)  = idx
+       this%pt_x(1, i) = coef%dof%x%x(idx, 1, 1, 1)
+       this%pt_x(2, i) = coef%dof%y%x(idx, 1, 1, 1)
+       this%pt_x(3, i) = coef%dof%z%x(idx, 1, 1, 1)
+       this%pt_dist(i) = this%delta - abs(this%pt_x(2, i))  ! channel only
+    end do
+
+    call this%length_scales(coef)
+  end subroutine dfsem_set_points
+  
   !> Compute the anisotropic length scales at every boundary point.
   !!
   !! The average scale follows Eq. 14,
@@ -283,10 +387,53 @@ contains
   subroutine dfsem_length_scales(this, coef)
     class(dfsem_t), intent(inout) :: this
     type(coef_t), intent(in) :: coef
+    integer :: i, e, nm1, nxyz
+    real(kind=rp) :: k, eps, h(3), sig, l_turb
 
-    ! TODO Interpolate k and eps onto each boundary point, get the local grid
-    !      spacing from the GLL point separation, evaluate Eq. 14, clip to
-    !      [sigma_min, sigma_max], then split into pt_sigma using gamma.
+    nm1  = coef%Xh%lx - 1          ! polynomial order N
+    nxyz = coef%Xh%lxyz            ! GLL points per element
+
+    if (allocated(this%pt_sigma)) deallocate(this%pt_sigma)
+    allocate(this%pt_sigma(3, this%n_points))
+
+    do i = 1, this%n_points
+       ! k and eps at this point's wall distance
+       k   = this%interp(this%pt_dist(i), this%prof_k)
+       eps = this%interp(this%pt_dist(i), this%prof_eps)
+
+       ! Grid spacing: element extent / N in each direction
+       e = (this%pt_idx(i) - 1) / nxyz + 1
+       h(1) = (maxval(coef%dof%x%x(:,:,:,e)) - minval(coef%dof%x%x(:,:,:,e))) / nm1
+       h(2) = (maxval(coef%dof%y%x(:,:,:,e)) - minval(coef%dof%y%x(:,:,:,e))) / nm1
+       h(3) = (maxval(coef%dof%z%x(:,:,:,e)) - minval(coef%dof%z%x(:,:,:,e))) / nm1
+
+       ! Eq. 14
+       l_turb = 0.0_rp
+       if (eps .gt. 0.0_rp) l_turb = k**1.5_rp / eps
+       sig = min(l_turb, this%kappa * this%delta, maxval(h))
+
+       ! Optional user clips, active only when set (> 0)
+       if (this%sigma_min .gt. 0.0_rp) sig = max(sig, this%sigma_min)
+       if (this%sigma_max .gt. 0.0_rp) sig = min(sig, this%sigma_max)
+
+       ! Anisotropic split: gamma = sx/sy = sx/sz, sigma_avg = (sx+sy+sz)/3
+       this%pt_sigma(1, i) = 3.0_rp * this%gamma * sig / (this%gamma + 2.0_rp)
+       this%pt_sigma(2, i) = 3.0_rp * sig / (this%gamma + 2.0_rp)
+       this%pt_sigma(3, i) = this%pt_sigma(2, i)
+    end do
+
+    ! Gate dump, one file per rank (phase 03b check)
+    block
+      integer :: u_out
+      character(len=32) :: fn
+      write(fn, '(A,I0,A)') 'sigma_rank', pe_rank, '.dat'
+      open(newunit=u_out, file=trim(fn), status='replace')
+      write(u_out, '(A)') '# d sigma_x sigma_y sigma_z'
+      do i = 1, this%n_points
+         write(u_out, '(4ES16.8)') this%pt_dist(i), this%pt_sigma(:, i)
+      end do
+      close(u_out)
+    end block
 
   end subroutine dfsem_length_scales
 

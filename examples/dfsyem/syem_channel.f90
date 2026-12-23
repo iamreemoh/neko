@@ -4,6 +4,7 @@ module user
   use dfsem
   use inflow_profile
   implicit none
+  type(dfsem_t), save :: gen
 
 contains
 
@@ -111,6 +112,9 @@ contains
 
     n = bc%msk(0)                        ! number of inlet GLL points on this rank
 
+    ! first call only: collect inlet points, compute sigma (writes sigma_rank*.dat)
+    if (.not. allocated(gen%pt_idx)) call gen%set_points(bc%msk, bc%coef)
+
     ! gate dump: at step 1, every rank writes its own inlet points to a file
     if (time%tstep .eq. 1) then
        write(fname, '(A,I0,A)') 'inlet_prof_rank', pe_rank, '.dat'
@@ -153,7 +157,15 @@ contains
 
   subroutine my_init(time)
     type(time_state_t), intent(in) :: time
+
+    ! Old table, still used by the hook for the mean profile U(y)
     call profile_read("inflow_profile.dat")
+
+    ! DFSEM generator settings (normally read from the case file by init)
+    gen%profile_file = "inflow_profile.dat"
+    gen%gamma = 1.0_rp      ! isotropic first; try 2.0 afterwards
+
+    if (pe_rank .eq. 0) write(*,*) 'inflow profile table loaded'
   end subroutine my_init
 
   ! Kind of brute force with rather large initial disturbances
