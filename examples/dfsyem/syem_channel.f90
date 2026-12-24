@@ -36,7 +36,7 @@ contains
     real(kind=rp) :: llx, llz
 
     ! target mesh size
-    llx = 20.*pi
+    llx = 20.0_rp*pi
     llz = pi
 
     ! rescale mesh
@@ -49,7 +49,7 @@ contains
 
     nvert = size(msh%points)
     do i = 1, nvert
-       msh%points(i)%x(1) = llx/4.*msh%points(i)%x(1)
+       msh%points(i)%x(1) = llx/4.0_rp*msh%points(i)%x(1)
        y = msh%points(i)%x(2)
        if ((1-abs(y)) .le. (el_in_visc_lay*el_h)) then
           dist_from_wall = (1-abs(y))/el_h*visc_el_h
@@ -59,7 +59,7 @@ contains
        end if
        if (y .gt. 0) msh%points(i)%x(2) = 1.0_rp - dist_from_wall
        if (y .lt. 0) msh%points(i)%x(2) = -1.0_rp + dist_from_wall
-       msh%points(i)%x(3) = 2./3.*llz*msh%points(i)%x(3)
+        msh%points(i)%x(3) = 2.0_rp/3.0_rp*llz*msh%points(i)%x(3)
     end do
 
   end subroutine user_mesh_scale
@@ -113,7 +113,8 @@ contains
     n = bc%msk(0)                        ! number of inlet GLL points on this rank
 
     ! first call only: collect inlet points, compute sigma (writes sigma_rank*.dat)
-    if (.not. allocated(gen%pt_idx)) call gen%set_points(bc%msk, bc%coef)
+        if (.not. allocated(gen%pt_idx)) &
+         call gen%set_points(bc%facet_node_msk, bc%facet, bc%coef)
 
     ! gate dump: at step 1, every rank writes its own inlet points to a file
     if (time%tstep .eq. 1) then
@@ -177,8 +178,8 @@ contains
 
     real(kind=rp) :: llx, llz
 
-    llx = 4.*pi
-    llz = 4./3.*pi
+    llx = 4.0_rp*pi
+    llz = 4.0_rp/3.0_rp*pi
 
     Re_tau = 180
     C = 5.17

@@ -81,7 +81,8 @@ module dfsem
   use json_utils, only : json_get, json_get_or_default
   use neko_config, only : NEKO_BCKND_DEVICE
   use comm, only : NEKO_COMM, MPI_REAL_PRECISION, pe_rank
-  use mpi_f08, only : MPI_Bcast, MPI_Allreduce, MPI_IN_PLACE, MPI_SUM
+  use mpi_f08, only : MPI_Bcast, MPI_Allreduce, MPI_IN_PLACE, MPI_SUM, &
+    MPI_MIN, MPI_MAX
   use logger, only : LOG_SIZE, neko_log
   use, intrinsic :: iso_c_binding, only : c_ptr, C_NULL_PTR
   implicit none
@@ -130,6 +131,7 @@ module dfsem
      real(kind=rp), allocatable :: pt_x(:,:) !< Coordinates, (3, n_points)
      real(kind=rp), allocatable :: pt_dist(:) !< Wall distance per point
      integer, allocatable :: pt_idx(:) !< Linear GLL index of each point
+     integer, allocatable :: pt_facet(:) !< Facet id (1-6) of each point
      real(kind=rp), allocatable :: pt_area(:) !< Quadrature weight per point
      real(kind=rp), allocatable :: pt_umean(:) !< Mean velocity per point
      real(kind=rp), allocatable :: pt_sigma(:,:) !< Length scales, (3, n_points)
@@ -228,6 +230,7 @@ contains
     if (allocated(this%pt_x)) deallocate(this%pt_x)
     if (allocated(this%pt_dist)) deallocate(this%pt_dist)
     if (allocated(this%pt_idx)) deallocate(this%pt_idx)
+    if (allocated(this%pt_facet)) deallocate(this%pt_facet)
     if (allocated(this%pt_area)) deallocate(this%pt_area)
     if (allocated(this%pt_umean)) deallocate(this%pt_umean)
     if (allocated(this%pt_sigma)) deallocate(this%pt_sigma)
@@ -309,13 +312,74 @@ contains
   subroutine dfsem_setup_geometry(this, coef)
     class(dfsem_t), intent(inout) :: this
     type(coef_t), intent(in) :: coef
+    integer :: p, l, i, j, k, e, lx, ly, lz, ierr
+    real(kind=rp) :: a, nrm(3), sums(8), bmin(3), bmax(3)
 
-    ! TODO Gather the GLL points of the inflow zone with their area weights,
-    !      compute the wall distance of each, accumulate the area-weighted
-    !      normal and centre and reduce globally, flip the normal (Neko face
-    !      normals point out of the domain), interpolate the mean profile to
-    !      get u_bulk, then build box_min, box_max and box_volume.
+    ! abort with a clear message if this coef has no facet areas/normals
+    call coef%require_facets('dfsem')
 
+    lx = coef%Xh%lx
+    ly = coef%Xh%ly
+    lz = coef%Xh%lz
+
+    if (allocated(this%pt_area)) deallocate(this%pt_area)
+    if (allocated(this%pt_umean)) deallocate(this%pt_umean)
+    allocate(this%pt_area(this%n_points), this%pt_umean(this%n_points))
+
+    ! sums = [ area, area*x, area*y, area*z, area*nx, area*ny, area*nz, area*U ]
+    sums = 0.0_rp
+    do p = 1, this%n_points
+       ! linear index -> (i, j, k, e), inverse of Neko's linear_index
+       l = this%pt_idx(p) - 1
+       i = mod(l, lx) + 1
+       j = mod(l / lx, ly) + 1
+       k = mod(l / (lx*ly), lz) + 1
+       e = l / (lx*ly*lz) + 1
+
+       a   = coef%get_area(i, j, k, e, this%pt_facet(p))   ! includes GLL weight
+       nrm = coef%get_normal(i, j, k, e, this%pt_facet(p)) ! outward unit normal
+
+       this%pt_area(p)  = a
+       this%pt_umean(p) = this%interp(this%pt_dist(p), this%prof_u)
+
+       sums(1)   = sums(1)   + a
+       sums(2:4) = sums(2:4) + a * this%pt_x(:, p)
+       sums(5:7) = sums(5:7) + a * nrm
+       sums(8)   = sums(8)   + a * this%pt_umean(p)
+    end do
+    call MPI_Allreduce(MPI_IN_PLACE, sums, 8, MPI_REAL_PRECISION, MPI_SUM, &
+         NEKO_COMM, ierr)
+
+    this%area   = sums(1)
+    this%centre = sums(2:4) / sums(1)
+    this%normal = -sums(5:7) / norm2(sums(5:7))   ! flip: Neko normals point out
+    this%u_bulk = sums(8) / sums(1)
+
+    ! Eddy box: min(x - sigma), max(x + sigma) over the whole inlet
+    bmin =  huge(1.0_rp)
+    bmax = -huge(1.0_rp)
+    do p = 1, this%n_points
+       bmin = min(bmin, this%pt_x(:, p) - this%pt_sigma(:, p))
+       bmax = max(bmax, this%pt_x(:, p) + this%pt_sigma(:, p))
+    end do
+    call MPI_Allreduce(MPI_IN_PLACE, bmin, 3, MPI_REAL_PRECISION, MPI_MIN, &
+         NEKO_COMM, ierr)
+    call MPI_Allreduce(MPI_IN_PLACE, bmax, 3, MPI_REAL_PRECISION, MPI_MAX, &
+         NEKO_COMM, ierr)
+    this%box_min    = bmin
+    this%box_max    = bmax
+    this%box_volume = product(bmax - bmin)
+
+    ! Gate output
+    if (pe_rank .eq. 0) then
+       write(*, '(A,ES24.16)')  'dfsem: area       = ', this%area
+       write(*, '(A,3ES24.16)') 'dfsem: centre     = ', this%centre
+       write(*, '(A,3ES24.16)') 'dfsem: normal     = ', this%normal
+       write(*, '(A,ES24.16)')  'dfsem: u_bulk     = ', this%u_bulk
+       write(*, '(A,3ES24.16)') 'dfsem: box_min    = ', this%box_min
+       write(*, '(A,3ES24.16)') 'dfsem: box_max    = ', this%box_max
+       write(*, '(A,ES24.16)')  'dfsem: box_volume = ', this%box_volume
+    end if
   end subroutine dfsem_setup_geometry
 
   !> Linear interpolation of a profile column in wall distance, clamped
@@ -351,30 +415,34 @@ contains
     val = (1.0_rp - w) * col(lo) + w * col(hi)
   end function dfsem_interp
 
-  !> Collect the inlet points from the BC mask, then compute the length
-  !! scales. msk(0) is the point count, msk(1:) the linear GLL indices.
-  subroutine dfsem_set_points(this, msk, coef)
+  !> Collect the inlet points from the BC facet mask, then compute the
+  !! length scales and the inlet geometry. node_msk(0) is the point count,
+  !! node_msk(1:) the linear GLL indices, facet(1:) the facet id per point.
+  subroutine dfsem_set_points(this, node_msk, facet, coef)
     class(dfsem_t), intent(inout) :: this
-    integer, intent(in) :: msk(0:)
+    integer, intent(in) :: node_msk(0:)
+    integer, intent(in) :: facet(0:)
     type(coef_t), intent(in) :: coef
     integer :: i, idx
 
     if (this%n_profile .eq. 0) call this%read_profile()
 
-    this%n_points = msk(0)
-    allocate(this%pt_idx(this%n_points), this%pt_x(3, this%n_points), &
-             this%pt_dist(this%n_points))
+    this%n_points = node_msk(0)
+    allocate(this%pt_idx(this%n_points), this%pt_facet(this%n_points), &
+             this%pt_x(3, this%n_points), this%pt_dist(this%n_points))
 
     do i = 1, this%n_points
-       idx = msk(i)
-       this%pt_idx(i)  = idx
-       this%pt_x(1, i) = coef%dof%x%x(idx, 1, 1, 1)
-       this%pt_x(2, i) = coef%dof%y%x(idx, 1, 1, 1)
-       this%pt_x(3, i) = coef%dof%z%x(idx, 1, 1, 1)
-       this%pt_dist(i) = this%delta - abs(this%pt_x(2, i))  ! channel only
+       idx = node_msk(i)
+       this%pt_idx(i)   = idx
+       this%pt_facet(i) = facet(i)
+       this%pt_x(1, i)  = coef%dof%x%x(idx, 1, 1, 1)
+       this%pt_x(2, i)  = coef%dof%y%x(idx, 1, 1, 1)
+       this%pt_x(3, i)  = coef%dof%z%x(idx, 1, 1, 1)
+       this%pt_dist(i)  = this%delta - abs(this%pt_x(2, i))  ! channel only
     end do
 
     call this%length_scales(coef)
+    call this%setup_geometry(coef)     ! needs pt_sigma for the eddy box
   end subroutine dfsem_set_points
   
   !> Compute the anisotropic length scales at every boundary point.
